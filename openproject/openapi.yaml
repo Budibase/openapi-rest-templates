@@ -1,0 +1,229 @@
+openapi: 3.0.3
+info:
+  title: OpenProject
+  version: '3'
+  description: List projects and work packages, create and update work packages, and post comments.
+externalDocs:
+  url: https://www.openproject.org/docs/api/
+servers:
+  - url: https://openproject.example.com
+    description: Your OpenProject base URL, including any installation subpath.
+security:
+  - apiToken: []
+paths:
+  /api/v3/projects:
+    get:
+      operationId: listProjects
+      summary: List projects
+      responses:
+        '200':
+          description: Projects visible to the API user.
+          content:
+            application/hal+json:
+              schema:
+                $ref: '#/components/schemas/Collection'
+  /api/v3/projects/{projectId}/types:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: listProjectTypes
+      summary: List work package types for a project
+      responses:
+        '200':
+          description: Types enabled for the project. Use the type's self link when creating a work package.
+          content:
+            application/hal+json:
+              schema:
+                $ref: '#/components/schemas/Collection'
+  /api/v3/projects/{projectId}/work_packages:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: listProjectWorkPackages
+      summary: List work packages in a project
+      parameters:
+        - name: offset
+          in: query
+          description: Page number, starting at 1.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+      responses:
+        '200':
+          description: A page of work packages.
+          content:
+            application/hal+json:
+              schema:
+                $ref: '#/components/schemas/Collection'
+    post:
+      operationId: createWorkPackage
+      summary: Create a work package in a project
+      description: Select a type enabled for the project and supply any custom fields required by that type.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/WorkPackageFields'
+                - type: object
+                  required: [subject]
+            example:
+              subject: Review approved request
+              description:
+                raw: Review the supporting documents and record the outcome.
+              _links:
+                type:
+                  href: /api/v3/types/1
+      responses:
+        '201':
+          $ref: '#/components/responses/WorkPackage'
+        '200':
+          $ref: '#/components/responses/WorkPackage'
+        '403':
+          description: The API user cannot add work packages to this project.
+        '422':
+          description: The request is missing required fields or contains invalid values.
+  /api/v3/work_packages/{workPackageId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkPackageId'
+    get:
+      operationId: getWorkPackage
+      summary: Get a work package
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkPackage'
+        '404':
+          description: The work package could not be found.
+    patch:
+      operationId: updateWorkPackage
+      summary: Update a work package
+      description: Fetch the current lockVersion before updating. Submit it with the fields to change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/WorkPackageFields'
+                - type: object
+                  required: [lockVersion]
+                  properties:
+                    lockVersion:
+                      type: integer
+            example:
+              lockVersion: 1
+              subject: Review completed
+      responses:
+        '200':
+          $ref: '#/components/responses/WorkPackage'
+        '403':
+          description: The API user cannot edit this work package.
+        '409':
+          description: Fetch the latest work package and reconcile changes before retrying.
+        '422':
+          description: The request contains invalid values.
+  /api/v3/work_packages/{workPackageId}/activities:
+    parameters:
+      - $ref: '#/components/parameters/WorkPackageId'
+    post:
+      operationId: addWorkPackageComment
+      summary: Add a work package comment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [comment]
+              properties:
+                comment:
+                  $ref: '#/components/schemas/FormattedText'
+                internal:
+                  type: boolean
+                  description: Restrict visibility to users permitted to read internal comments when enabled.
+            example:
+              comment:
+                raw: The request passed the approval step.
+      responses:
+        '201':
+          description: Comment created.
+        '403':
+          description: The API user cannot add a comment to this work package.
+        '404':
+          description: The work package or comment action is unavailable to the API user.
+components:
+  securitySchemes:
+    apiToken:
+      type: http
+      scheme: basic
+      description: Use apikey as the username and an OpenProject personal API token as the password.
+  parameters:
+    ProjectId:
+      name: projectId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    WorkPackageId:
+      name: workPackageId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+  responses:
+    WorkPackage:
+      description: The work package, including its current lock version and resource links.
+      content:
+        application/hal+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/WorkPackageFields'
+              - type: object
+                properties:
+                  id:
+                    type: integer
+                  lockVersion:
+                    type: integer
+  schemas:
+    Collection:
+      type: object
+      properties:
+        _embedded:
+          type: object
+          properties:
+            elements:
+              type: array
+              items:
+                type: object
+        _links:
+          type: object
+    FormattedText:
+      type: object
+      required: [raw]
+      properties:
+        raw:
+          type: string
+    WorkPackageFields:
+      type: object
+      properties:
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          $ref: '#/components/schemas/FormattedText'
+        _links:
+          type: object
+          description: Writable resource links such as type, status, or assignee.
+          additionalProperties: true
+      additionalProperties: true
