@@ -1,0 +1,156 @@
+openapi: 3.0.3
+info:
+  title: XWiki
+  version: '1.0.0'
+  description: Search and read wiki pages using XWiki's documented REST API.
+externalDocs:
+  url: https://www.xwiki.org/xwiki/bin/view/Documentation/UserGuide/Features/XWikiRESTfulAPI
+servers:
+  - url: https://xwiki.example.com
+    description: Your XWiki base URL, including the installation context if present.
+security:
+  - basicAuth: []
+  - {}
+paths:
+  /rest/wikis/{wikiName}/search:
+    get:
+      operationId: searchPages
+      summary: Search pages in a wiki
+      parameters:
+        - $ref: '#/components/parameters/WikiName'
+        - $ref: '#/components/parameters/Media'
+        - name: q
+          in: query
+          required: true
+          description: The keywords to search for in the wiki.
+          schema:
+            type: string
+        - name: start
+          in: query
+          description: Zero-based offset for the first result.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: number
+          in: query
+          description: Maximum number of results to return.
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+      responses:
+        '200':
+          description: Search results, including the REST links for reading matching pages.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  searchResults:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SearchResult'
+  /rest/wikis/{wikiName}/spaces/{spacePath}/pages/{pageName}:
+    get:
+      operationId: getPage
+      summary: Read a wiki page
+      description: Returns the page's source content, syntax, and browser URL.
+      parameters:
+        - $ref: '#/components/parameters/WikiName'
+        - $ref: '#/components/parameters/Media'
+        - name: spacePath
+          in: path
+          required: true
+          description: >-
+            In Budibase, use the part of the page's REST link between the first /spaces/ and /pages/.
+            For a nested page, keep the /spaces/ separators, for example Documentation/spaces/UserGuide.
+          schema:
+            type: string
+          example: Main
+        - name: pageName
+          in: path
+          required: true
+          description: The page name from the REST link, such as WebHome.
+          schema:
+            type: string
+          example: WebHome
+      responses:
+        '200':
+          description: The requested wiki page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '401':
+          description: The request requires access to a private page.
+        '404':
+          description: The page could not be found.
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+      description: Use the credentials of an XWiki account with permission to read the relevant pages.
+  parameters:
+    WikiName:
+      name: wikiName
+      in: path
+      required: true
+      description: The wiki identifier on the XWiki instance.
+      schema:
+        type: string
+        default: xwiki
+    Media:
+      name: media
+      in: query
+      description: Select the JSON representation.
+      schema:
+        type: string
+        enum: [json]
+        default: json
+  schemas:
+    Link:
+      type: object
+      properties:
+        href:
+          type: string
+        rel:
+          type: string
+    SearchResult:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+          nullable: true
+        pageFullName:
+          type: string
+        pageName:
+          type: string
+        space:
+          type: string
+        wiki:
+          type: string
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/Link'
+    Page:
+      type: object
+      properties:
+        fullName:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+          description: Raw page source in the indicated XWiki syntax.
+        syntax:
+          type: string
+        version:
+          type: string
+        xwikiAbsoluteUrl:
+          type: string
+          description: Browser URL for the page.

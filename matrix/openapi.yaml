@@ -1,0 +1,102 @@
+openapi: 3.0.3
+info:
+  title: Matrix
+  version: 'v3'
+  description: Check access to a Matrix homeserver, list joined rooms, and send plain-text notifications.
+externalDocs:
+  url: https://spec.matrix.org/latest/client-server-api/
+servers:
+  - url: https://matrix.example.com
+    description: The Client-Server API base URL for your Matrix homeserver.
+security:
+  - accessToken: []
+paths:
+  /_matrix/client/v3/account/whoami:
+    get:
+      operationId: getTokenOwner
+      summary: Check the Matrix account
+      responses:
+        '200':
+          description: Account associated with the access token.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user_id]
+                properties:
+                  user_id:
+                    type: string
+        '401':
+          description: The homeserver rejected the access token.
+  /_matrix/client/v3/joined_rooms:
+    get:
+      operationId: listJoinedRooms
+      summary: List joined rooms
+      responses:
+        '200':
+          description: IDs of the rooms the account has joined.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [joined_rooms]
+                properties:
+                  joined_rooms:
+                    type: array
+                    items:
+                      type: string
+  /_matrix/client/v3/rooms/{roomId}/send/m.room.message/{txnId}:
+    put:
+      operationId: sendRoomMessage
+      summary: Send a text notification to a room
+      description: Use a room without end-to-end encryption. The account must be a member with permission to post.
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          description: The Matrix room ID from List joined rooms.
+          schema:
+            type: string
+        - name: txnId
+          in: path
+          required: true
+          description: Use a unique ID per notification. Reuse that ID when retrying the same notification.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [msgtype, body]
+              properties:
+                msgtype:
+                  type: string
+                  enum: [m.notice, m.text]
+                body:
+                  type: string
+            example:
+              msgtype: m.notice
+              body: An approved request is ready for review.
+      responses:
+        '200':
+          description: Notification accepted or previously sent with the same transaction ID.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [event_id]
+                properties:
+                  event_id:
+                    type: string
+        '403':
+          description: The account cannot send messages to this room.
+        '429':
+          description: The homeserver rate-limited the request.
+components:
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      description: A Matrix access token for an account that has joined the destination room.

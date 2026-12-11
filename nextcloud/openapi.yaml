@@ -1,0 +1,166 @@
+openapi: 3.0.3
+info:
+  title: Nextcloud
+  version: '1'
+  description: List, create, and revoke shares for existing files and folders using the OCS Share API.
+externalDocs:
+  url: https://docs.nextcloud.com/server/stable/developer_manual/client_apis/OCS/ocs-share-api.html
+servers:
+  - url: https://nextcloud.example.com
+    description: Your Nextcloud base URL, including any installation subpath.
+security:
+  - appPassword: []
+paths:
+  /ocs/v2.php/apps/files_sharing/api/v1/shares:
+    parameters:
+      - $ref: '#/components/parameters/OcsApiRequest'
+      - $ref: '#/components/parameters/ResponseFormat'
+    get:
+      operationId: listShares
+      summary: List shares
+      responses:
+        '200':
+          $ref: '#/components/responses/ShareList'
+    post:
+      operationId: createShare
+      summary: Share an existing file or folder
+      description: The starter request gives an existing Nextcloud user read-only access.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, shareType]
+              properties:
+                path:
+                  type: string
+                  description: Path relative to the authenticated user's Nextcloud files.
+                shareType:
+                  type: integer
+                  description: Use 0 for a user or 1 for a group. Other share types depend on the deployment.
+                shareWith:
+                  type: string
+                  description: The recipient ID. Required for user or group shares.
+                permissions:
+                  type: integer
+                  description: Share permission bitmask. Use 1 for read-only access.
+                expireDate:
+                  type: string
+                  format: date
+            example:
+              path: /Approvals/evidence.pdf
+              shareType: 0
+              shareWith: reviewer
+              permissions: 1
+      responses:
+        '200':
+          description: The created share and OCS status.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ocs:
+                    type: object
+                    properties:
+                      meta:
+                        $ref: '#/components/schemas/OcsMeta'
+                      data:
+                        $ref: '#/components/schemas/Share'
+        '403':
+          description: The account cannot create that share.
+        '404':
+          description: The path could not be found.
+  /ocs/v2.php/apps/files_sharing/api/v1/shares/{shareId}:
+    parameters:
+      - $ref: '#/components/parameters/OcsApiRequest'
+      - $ref: '#/components/parameters/ResponseFormat'
+      - name: shareId
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getShare
+      summary: Get a share
+      responses:
+        '200':
+          $ref: '#/components/responses/ShareList'
+        '404':
+          description: The share could not be found.
+    delete:
+      operationId: revokeShare
+      summary: Revoke a share
+      description: Remove the selected share from the file or folder.
+      responses:
+        '200':
+          description: Share revoked. Check the OCS status for the result.
+        '403':
+          description: The account cannot revoke this share.
+        '404':
+          description: The share could not be found.
+components:
+  securitySchemes:
+    appPassword:
+      type: http
+      scheme: basic
+      description: Use the Nextcloud account name and an app password issued for that account.
+  parameters:
+    OcsApiRequest:
+      name: OCS-APIRequest
+      in: header
+      required: true
+      schema:
+        type: string
+        enum: ['true']
+        default: 'true'
+    ResponseFormat:
+      name: format
+      in: query
+      schema:
+        type: string
+        enum: [json]
+        default: json
+  responses:
+    ShareList:
+      description: Shares visible to the account and the OCS status.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              ocs:
+                type: object
+                properties:
+                  meta:
+                    $ref: '#/components/schemas/OcsMeta'
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Share'
+  schemas:
+    OcsMeta:
+      type: object
+      properties:
+        status:
+          type: string
+        statuscode:
+          type: integer
+        message:
+          type: string
+          nullable: true
+    Share:
+      type: object
+      properties:
+        id:
+          type: string
+        path:
+          type: string
+        share_type:
+          type: integer
+        share_with:
+          type: string
+          nullable: true
+        permissions:
+          type: integer
